@@ -25,7 +25,7 @@ pub fn blocked_ip_reason(ip: IpAddr) -> Option<&'static str> {
 }
 
 fn blocked_v4(ip: Ipv4Addr) -> Option<&'static str> {
-    let [a, b, ..] = ip.octets();
+    let [a, b, c, ..] = ip.octets();
     if ip.is_loopback() {
         Some("loopback")
     } else if a == 0 {
@@ -36,6 +36,18 @@ fn blocked_v4(ip: Ipv4Addr) -> Option<&'static str> {
         Some("CGNAT (100.64/10)")
     } else if ip.is_link_local() {
         Some("link-local / cloud metadata")
+    } else if a == 192 && b == 0 && c == 0 {
+        // DS-Lite / IETF protocol assignments.
+        Some("IETF assignments (192.0.0.0/24)")
+    } else if ip.is_documentation() {
+        Some("documentation (TEST-NET)")
+    } else if a == 198 && (b & 0xfe) == 18 {
+        // 198.18.0.0/15 is also what fake-IP VPN DNS (clash/mihomo) hands out,
+        // so on such a host this range reaches the proxy's internal targets.
+        Some("benchmarking (198.18.0.0/15)")
+    } else if a >= 240 {
+        // Reserved class E (240.0.0.0/4, incl. broadcast).
+        Some("reserved (240.0.0.0/4)")
     } else if ip.is_broadcast() || ip.is_multicast() {
         Some("broadcast / multicast")
     } else {
@@ -66,6 +78,9 @@ fn blocked_v6(ip: Ipv6Addr) -> Option<&'static str> {
         // NAT64 well-known prefix (RFC 6052): a local NAT64 gateway would
         // forward to the embedded private IPv4 address.
         Some("NAT64 to a non-public IPv4 address")
+    } else if first == 0x2001 && seg[1] == 0x0db8 {
+        // Documentation-only range; never routable.
+        Some("documentation (2001:db8::/32)")
     } else if (first & 0xfe00) == 0xfc00 {
         Some("unique-local (fc00::/7)")
     } else if (first & 0xffc0) == 0xfe80 {
@@ -185,6 +200,14 @@ mod tests {
             "100.64.0.1",
             "100.127.255.255",
             "169.254.169.254",
+            "192.0.0.7",
+            "192.0.2.1",
+            "198.51.100.7",
+            "203.0.113.9",
+            "198.18.0.1",
+            "198.19.255.255",
+            "240.0.0.1",
+            "250.1.2.3",
             "255.255.255.255",
             "224.0.0.1",
         ] {
@@ -196,6 +219,8 @@ mod tests {
             "172.32.0.1",
             "100.128.0.1",
             "100.63.255.255",
+            "192.0.1.1",
+            "198.20.0.1",
         ] {
             assert!(!blocked(ip), "{ip} should be allowed");
         }
@@ -217,6 +242,8 @@ mod tests {
             "::8.8.8.8",
             "64:ff9b::7f00:1",
             "64:ff9b::a9fe:a9fe",
+            "2001:db8::1",
+            "2001:db8:1234:5678::cafe",
         ] {
             assert!(blocked(ip), "{ip} should be blocked");
         }
