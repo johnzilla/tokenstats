@@ -329,6 +329,15 @@ Old images pile up with every pull. Now and then run `docker image prune -f` (it
 
 Check the CI run for the commit you're deploying is green first (the image only exists once the `docker` job passed). The run summary names the published tags.
 
+**Version releases:** meaningful milestones also get a version release. Bump `version` in `Cargo.toml` in a PR, merge it, then cut an SSH-signed tag from the green main commit — the `release` workflow builds, smoke-tests and publishes the immutable `:vX.Y.Z` image tag and opens a GitHub Release with auto-generated notes:
+
+```bash
+version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+git tag -s "v$version" -m "tokenstats $version" && git push origin "v$version"
+```
+
+`:latest` stays tied to `main` (rolling); version tags never move.
+
 Verify from anywhere:
 
 ```bash
@@ -337,7 +346,7 @@ curl -s https://tokenstats.ai/health | jq '{status, reasons: .feed.reasons, quot
 
 `status` should reach `ok` within a minute or two; `degraded` lists its `reasons`.
 
-**Rollback / pinning:** set `TOKENSTATS_TAG=sha-<short>` in `.env` (the first 7 characters of the revision from step 1), then `docker compose --profile proxy pull && docker compose --profile proxy up -d`. Remove the line to follow `latest` again. Schema changes are additive (new columns/tables are created on open and ignored by older builds), so the DB doesn't need restoring. Restore `/root/ts-backup` into the volume only if the data itself is bad.
+**Rollback / pinning:** set `TOKENSTATS_TAG=sha-<short>` in `.env` (the first 7 characters of the revision from step 1), or `TOKENSTATS_TAG=v0.2.0` for a version release, then `docker compose --profile proxy pull && docker compose --profile proxy up -d`. Remove the line to follow `latest` again. Schema changes are additive (new columns/tables are created on open and ignored by older builds), so the DB doesn't need restoring. Restore `/root/ts-backup` into the volume only if the data itself is bad.
 
 **One-time: make the package public.** GHCR packages can start out private even for a public repo. After the first publish, open **github.com/users/johnzilla/packages/container/tokenstats → Package settings → Change visibility → Public**, so the Droplet pulls without logging in. (Alternatively, keep it private and `docker login ghcr.io` on the Droplet with a read-only `read:packages` token.)
 

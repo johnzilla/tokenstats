@@ -27,7 +27,7 @@ Live on tokenstats.ai (DigitalOcean Droplet, pulls the CI-built GHCR image, `doc
 - Additive API changes only; `AGENTS.md` holds the `/api/quotes` contract (arbstr depends on it)
 - Analytics off unless `TOKENSTATS_PLAUSIBLE_SCRIPT` is set; no inline scripts (CSP)
 - Deploys are manual and pull-based: CI publishes `ghcr.io/johnzilla/tokenstats` on green `main`, the Droplet pulls it
-- tokenstats is unversioned (deployed by image SHA); arbstr / arbstr-node release via a release PR + signed tag
+- tokenstats releases via SSH-signed `vX.Y.Z` tags → `release` workflow publishes the immutable `:vX.Y.Z` image + GitHub Release notes (first: v0.2.0); `:latest` stays tied to main; arbstr / arbstr-node release via a release PR + signed tag
 
 ## Open questions
 
