@@ -57,11 +57,4 @@ ignore = [
     # MSRV 1.86 bump. Attack vector is local (crafted DB + mismatched -wal),
     # not remote.
     "RUSTSEC-2026-0459",
-    # --- cleared by the lockfile-bump PR (chore/rustsec-lockfile-bumps); these
-    #     entries stop matching once it merges and can be pruned then ---
-    "RUSTSEC-2026-0649",
-    "RUSTSEC-2026-0650",
-    "RUSTSEC-2026-0659",
-    "RUSTSEC-2026-0592",
-    "RUSTSEC-2026-0381",
 ]
