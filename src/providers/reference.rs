@@ -41,12 +41,12 @@ pub async fn fetch_quotes(
         .await
         .with_context(|| format!("{} request", cat.provider))?
         .error_for_status()
-        .with_context(|| format!("{} status", cat.provider))?
-        .json::<serde_json::Value>()
+        .with_context(|| format!("{} status", cat.provider))?;
+    let body = super::read_json_capped(resp, super::MAX_CATALOG_BODY_BYTES)
         .await
         .with_context(|| format!("{} JSON", cat.provider))?;
 
-    Ok(quotes_from_payload(&resp, cat))
+    Ok(quotes_from_payload(&body, cat))
 }
 
 fn quotes_from_payload(body: &serde_json::Value, cat: &ReferenceCatalog) -> Vec<Quote> {
