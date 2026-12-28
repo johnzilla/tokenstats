@@ -27,9 +27,11 @@ jobs:
       - uses: actions/checkout@v7
       # Pinned so a new stable release can't add lint failures overnight.
       # Bump deliberately, together with any fixes the new clippy asks for.
-      # v1.99.1 (dtolnay/rust-toolchain)
-      - uses: dtolnay/rust-toolchain@d7828c2ed39c218db364800868e9ed9d0a58324c
+      # master (dtolnay/rust-toolchain); the version-branch tips get rebased,
+      # so pin master and pass the toolchain as an input.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
+          toolchain: "1.99.1"
           components: rustfmt, clippy
       # v2 (Swatinem/rust-cache)
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
@@ -46,8 +48,11 @@ jobs:
     steps:
       # v7 (actions/checkout)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      # v1.86 (dtolnay/rust-toolchain)
-      - uses: dtolnay/rust-toolchain@1.86
+      # master (dtolnay/rust-toolchain), toolchain 1.86 = latest 1.86.x, kept
+      # in step with Cargo.toml rust-version and the Dockerfile builder.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: "1.86"
       # v2 (Swatinem/rust-cache)
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - run: cargo check --all-targets --locked

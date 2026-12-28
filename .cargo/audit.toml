@@ -19,9 +19,11 @@ ignore = [
     "RUSTSEC-2026-0228",
     "RUSTSEC-2026-0229",
     "RUSTSEC-2026-0230",
-    # Verification-cache poisoning lets forged events bypass signature validation;
-    # relay auth challenges can exhaust memory; unverified relay events processed.
-    # Mitigated in-tree by the SSRF guard + node cap; fixed by the nostr upgrade.
+    # Verification-cache poisoning lets forged events bypass signature
+    # validation; relay auth challenges can exhaust memory; unverified relay
+    # events processed. No fix short of the nostr-sdk upgrade — a forged
+    # announcement of a public URL would pass the SSRF guard and be polled
+    # (identity check and node cap still bound the damage).
     "RUSTSEC-2026-0224",
     "RUSTSEC-2026-0231",
     "RUSTSEC-2026-0232",
@@ -50,7 +52,10 @@ ignore = [
     "RUSTSEC-2026-0523",
     "RUSTSEC-2026-0524",
     "RUSTSEC-2026-0538",
-    # --- bundled SQLite C CVE; clears with the next rusqlite bump ---
+    # --- bundled SQLite C CVE; clears with a rusqlite bump ---
+    # rusqlite 0.41 / libsqlite3-sys 0.39 need Rust 1.89, so this waits for the
+    # MSRV 1.86 bump. Attack vector is local (crafted DB + mismatched -wal),
+    # not remote.
     "RUSTSEC-2026-0459",
     # --- cleared by the lockfile-bump PR (chore/rustsec-lockfile-bumps); these
     #     entries stop matching once it merges and can be pruned then ---

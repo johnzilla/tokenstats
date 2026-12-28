@@ -1,10 +1,10 @@
 # Weekly dependency audit. Dependabot handles version bumps; this catches new
 # RUSTSEC advisories in between (they land on any day, not on bump schedule).
 #
-# Known, accepted findings are baselined in ./audit.toml with a reason each —
-# a red run here means a NEW vulnerability, or an upgrade landed and a stale
-# ignore needs pruning. Runs on PRs that touch the dependency set, weekly, and
-# on demand.
+# Known, accepted findings are baselined in .cargo/audit.toml with a reason
+# each — a red run here means a NEW vulnerability, or an upgrade landed and a
+# stale ignore needs pruning. Runs on PRs that touch the dependency set,
+# weekly, and on demand.
 name: audit
 
 on:
@@ -16,7 +16,9 @@ on:
     paths:
       - Cargo.lock
       - Cargo.toml
-      - audit.toml
+      # Path filters match from the repo root: the baseline lives at
+      # .cargo/audit.toml (where cargo-audit discovers it).
+      - .cargo/audit.toml
 
 jobs:
   audit:
@@ -26,8 +28,10 @@ jobs:
     steps:
       # v7 (actions/checkout)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      # v2 (taiki-e/install-action) — prebuilt cargo-audit, no compile wait
+      # v2 (taiki-e/install-action) — prebuilt cargo-audit, no compile wait.
+      # Pinned so a config-format change upstream fails predictably, not
+      # mid-week.
       - uses: taiki-e/install-action@b36b4e6350e00acc48a8ae693c5e5a637a0b4786
         with:
-          tool: cargo-audit
+          tool: cargo-audit@0.22.1
       - run: cargo audit
