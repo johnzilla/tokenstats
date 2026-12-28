@@ -137,7 +137,14 @@ impl Db {
     }
 
     pub fn load_into(&self, store: &Store) -> Result<()> {
-        let conn = self.conn.lock().expect("db lock");
+        // Poisoning-resilient on purpose: one panicking save must not disable
+        // persistence for the rest of the process lifetime. A save that died
+        // mid-transaction simply never committed, and the dirty-water marks
+        // only advance after a successful commit, so the next save redoes it.
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
 
         // BTC rate
         if let Ok(rate) =
@@ -288,7 +295,10 @@ impl Db {
     }
 
     pub fn save_from(&self, store: &Store) -> Result<()> {
-        let conn = self.conn.lock().expect("db lock");
+        let conn = self
+            .conn
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let tx = conn.unchecked_transaction()?;
 
         tx.execute("DELETE FROM quotes", [])?;
@@ -358,7 +368,10 @@ impl Db {
         // Hourly buckets: upsert only hours touched since the last save, then
         // expire the oldest. Past hours never change, so this stays small.
         let now_hour = Utc::now().timestamp().div_euclid(3600);
-        let dirty_from = *self.hourly_dirty_from.lock().expect("dirty lock");
+        let dirty_from = *self
+            .hourly_dirty_from
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         for (stream, table) in HOURLY_TABLES {
             let mut stmt = tx.prepare(&format!(
                 "INSERT INTO {table} (endpoint, hour, ok, total, latency_hist)
@@ -387,7 +400,10 @@ impl Db {
         // keys that are delisted and unchanged within retention).
         let started = Utc::now().timestamp();
         if let Some(cutoff) = store.price_history_cutoff(started) {
-            let dirty_from = *self.prices_dirty_from.lock().expect("dirty lock");
+            let dirty_from = *self
+                .prices_dirty_from
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             let mut stmt = tx.prepare(
                 "INSERT INTO price_points
                     (key, at, price_in_usd, price_out_usd, price_in_sats, price_out_sats)
@@ -439,8 +455,14 @@ impl Db {
 
         tx.commit()?;
         // Only advance after a successful commit, so a failed save retries.
-        *self.hourly_dirty_from.lock().expect("dirty lock") = Some(now_hour);
-        *self.prices_dirty_from.lock().expect("dirty lock") =
+        *self
+            .hourly_dirty_from
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(now_hour);
+        *self
+            .prices_dirty_from
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
             Some(started - PRICE_SAVE_OVERLAP_SECS);
         debug!(
             quotes = store.quote_count(),
@@ -497,6 +519,45 @@ pub async fn run_persist_loop(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A panic while a save holds the connection poisons the Mutex; the next
+    /// save must recover instead of panicking forever (which would silently
+    /// disable persistence until restart).
+    #[test]
+    fn save_recovers_from_a_poisoned_lock() {
+        let path = std::env::temp_dir().join(format!(
+            "tokenstats-test-poison-{}-{}.db",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        let db = Db::open(&path).unwrap();
+
+        // Poison the connection lock: hold it, then panic while holding. The
+        // guard dropping during unwind leaves the lock poisoned.
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                // catch_unwind keeps the panic from propagating out of the
+                // scoped thread; the guard still drops mid-unwind.
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let _guard = db.conn.lock().unwrap();
+                    tx.send(()).unwrap();
+                    panic!("poison the connection lock");
+                }));
+            });
+        });
+        rx.recv().unwrap();
+
+        // The next save recovers instead of panicking on the poisoned lock.
+        let store = Store::new();
+        store.record_poll("https://n1", true, Some(10));
+        db.save_from(&store).unwrap();
+
+        drop(db);
+        for ext in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{ext}", path.display()));
+        }
+    }
 
     #[test]
     fn hourly_buckets_roundtrip_through_sqlite() {
