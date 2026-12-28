@@ -76,6 +76,13 @@ async fn security_headers(State(csp): State<HeaderValue>, mut resp: Response) ->
     resp
 }
 
+/// Cap on requests served at once. Handlers clone the whole board and
+/// rebuild per-request context (medians, stats maps), so a burst of parallel
+/// requests — crawlers, a hammering agent — would otherwise pile up CPU
+/// instead of queueing. Excess requests wait briefly; well-behaved pollers
+/// (15s dashboard refresh, 60s agent cycles) never notice.
+const MAX_CONCURRENT_REQUESTS: usize = 64;
+
 pub fn router(state: AppState) -> Router {
     let csp = HeaderValue::from_str(&content_security_policy(state.analytics.as_ref()))
         .expect("CSP is ASCII");
@@ -106,6 +113,10 @@ pub fn router(state: AppState) -> Router {
             security_headers,
         ))
         .layer(trace)
+        // Outermost: bounds concurrent handler execution, not just responses.
+        .layer(tower::limit::ConcurrencyLimitLayer::new(
+            MAX_CONCURRENT_REQUESTS,
+        ))
         .with_state(state)
 }
 
