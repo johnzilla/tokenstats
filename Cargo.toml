@@ -16,6 +16,7 @@ tokio-util = { version = "0.7", features = ["rt"] }
 
 # Web dashboard (lightweight Axum)
 axum = "0.7"
+tower = { version = "0.5", features = ["limit"] }
 tower-http = { version = "0.6", features = ["trace"] }
 
 # Nostr (Routstr discovery / RIP-02 kind 38421)
