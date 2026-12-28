@@ -39,7 +39,7 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
 
-  # The Dockerfile builds with rust:1.86 (Cargo.toml rust-version), so make
+  # The Dockerfile builds with rust:1.95 (Cargo.toml rust-version), so make
   # sure nothing newer slips in. Keep all three in step when bumping.
   msrv:
     runs-on: ubuntu-24.04
@@ -48,11 +48,11 @@ jobs:
     steps:
       # v7 (actions/checkout)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      # master (dtolnay/rust-toolchain), toolchain 1.86 = latest 1.86.x, kept
+      # master (dtolnay/rust-toolchain), toolchain 1.95 = current stable, kept
       # in step with Cargo.toml rust-version and the Dockerfile builder.
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
         with:
-          toolchain: "1.86"
+          toolchain: "1.95"
       # v2 (Swatinem/rust-cache)
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - run: cargo check --all-targets --locked

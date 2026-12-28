@@ -2,7 +2,7 @@
 name = "tokenstats"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.86"
+rust-version = "1.95"
 description = "Sovereign inference market observability + oracle (Routstr + providers)"
 license = "MPL-2.0"
 readme = "README.md"
@@ -20,7 +20,9 @@ tower = { version = "0.5", features = ["limit"] }
 tower-http = { version = "0.6", features = ["trace"] }
 
 # Nostr (Routstr discovery / RIP-02 kind 38421)
-nostr-sdk = "0.30"
+nostr-sdk = "0.45"
+# StreamExt for the nostr notification stream (already in the tree via nostr-sdk)
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 # HTTP client for provider polling
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
@@ -43,7 +45,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 anyhow = "1.0"
 
 # Persistence
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 
 [dev-dependencies]
 # Router-level tests drive the axum app as a tower Service.
