@@ -1,0 +1,62 @@
+# Baseline for the weekly `cargo audit` job (.github/workflows/audit.yml).
+# Lives at .cargo/audit.toml — that is where cargo-audit discovers it.
+#
+# The job fails on any vulnerability NOT listed here, so a new advisory in any
+# dependency turns the scheduled run red even between Dependabot PRs. Entries
+# here are accepted, known findings with a reason each — prune an entry as soon
+# as the underlying upgrade lands.
+#
+[advisories]
+ignore = [
+    # --- nostr-sdk 0.30 tree (upgrade task; fixes need nostr-relay-pool >= 0.44) ---
+    # Remote DoS / parsing amplification in NIP-04/44/98/50 handling. tokenstats
+    # only subscribes to kind 38421/40500 announcements, but the crate is linked in.
+    "RUSTSEC-2026-0216",
+    "RUSTSEC-2026-0219",
+    "RUSTSEC-2026-0225",
+    "RUSTSEC-2026-0226",
+    "RUSTSEC-2026-0227",
+    "RUSTSEC-2026-0228",
+    "RUSTSEC-2026-0229",
+    "RUSTSEC-2026-0230",
+    # Verification-cache poisoning lets forged events bypass signature validation;
+    # relay auth challenges can exhaust memory; unverified relay events processed.
+    # Mitigated in-tree by the SSRF guard + node cap; fixed by the nostr upgrade.
+    "RUSTSEC-2026-0224",
+    "RUSTSEC-2026-0231",
+    "RUSTSEC-2026-0232",
+    # negentropy (via nostr): remote DoS through unchecked IdList allocation.
+    "RUSTSEC-2026-0365",
+    # lru (via nostr-database): unsound, warning-severity; moves with the upgrade.
+    "RUSTSEC-2026-0253",
+    "RUSTSEC-2026-0002",
+    # --- TLS stack pulled in by nostr's websocket client (tokio-rustls 0.25) ---
+    # rustls 0.22 + rustls-webpki 0.102: secret exposure in Debug, ServerHello
+    # downgrade, webpki CRL/name-constraint bugs. reqwest itself uses patched
+    # rustls 0.23; these clear with the nostr-sdk upgrade.
+    "RUSTSEC-2026-0346",
+    "RUSTSEC-2026-0349",
+    "RUSTSEC-2026-0049",
+    "RUSTSEC-2026-0098",
+    "RUSTSEC-2026-0099",
+    "RUSTSEC-2026-0104",
+    "RUSTSEC-2026-0382",
+    # --- wasm-only targets (nostr-sdk cross-compiles; not built for the Linux image) ---
+    "RUSTSEC-2026-0338",
+    "RUSTSEC-2026-0339",
+    "RUSTSEC-2026-0340",
+    "RUSTSEC-2026-0341",
+    "RUSTSEC-2026-0342",
+    "RUSTSEC-2026-0523",
+    "RUSTSEC-2026-0524",
+    "RUSTSEC-2026-0538",
+    # --- bundled SQLite C CVE; clears with the next rusqlite bump ---
+    "RUSTSEC-2026-0459",
+    # --- cleared by the lockfile-bump PR (chore/rustsec-lockfile-bumps); these
+    #     entries stop matching once it merges and can be pruned then ---
+    "RUSTSEC-2026-0649",
+    "RUSTSEC-2026-0650",
+    "RUSTSEC-2026-0659",
+    "RUSTSEC-2026-0592",
+    "RUSTSEC-2026-0381",
+]
