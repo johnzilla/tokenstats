@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use chrono::Utc;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::store::{NodeInfo, ProviderNode, Quote};
 
@@ -142,7 +142,10 @@ async fn fetch_node_quotes(
                 let (models, truncated) =
                     cap_models(parse_models_payload(&body), MAX_MODELS_PER_NODE);
                 if truncated {
-                    debug!(%url, cap = MAX_MODELS_PER_NODE, "node catalog truncated at cap");
+                    // Visible at production log level: with `replace_catalog`
+                    // dropping everything not listed, a cap hit on a node
+                    // that shuffles its catalog order looks like a delisting.
+                    warn!(%url, cap = MAX_MODELS_PER_NODE, "node catalog truncated at cap");
                 }
                 debug!(%url, n = models.len(), latency_ms, "Routstr models response");
                 let now = Utc::now();
