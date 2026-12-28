@@ -65,6 +65,14 @@ impl NodeFetcher {
     }
 
     async fn client_for(&self, node: &ProviderNode) -> Result<&reqwest::Client, Blocked> {
+        // Onion endpoints need a Tor SOCKS proxy, which the client doesn't
+        // have: refuse before any request instead of failing DNS every cycle
+        // and burning a poll slot until the node goes dormant.
+        if is_onion_endpoint(&node.endpoint) {
+            return Err(Blocked(
+                "onion endpoint: no Tor proxy support built in".into(),
+            ));
+        }
         match &self.guarded {
             Some(guarded) if node.discovered_via != "cli" => {
                 netguard::check_endpoint(&node.endpoint)
@@ -77,7 +85,20 @@ impl NodeFetcher {
     }
 }
 
+/// Does the endpoint's host live in Tor space? Announcement-shaped base
+/// URLs only; a parse failure means "not onion" and the fetch fails normally.
+fn is_onion_endpoint(url: &str) -> bool {
+    reqwest::Url::parse(url)
+        .ok()
+        .and_then(|u| {
+            u.host_str()
+                .map(|h| h.to_ascii_lowercase().ends_with(".onion"))
+        })
+        .unwrap_or(false)
+}
+
 /// Results of one node poll: `(quotes, latency_ms)` and `(info, latency_ms)`.
+#[derive(Debug)]
 pub struct NodePoll {
     pub catalog: Result<(Vec<Quote>, u64)>,
     pub info: Result<(NodeInfo, u64)>,
@@ -290,6 +311,23 @@ mod tests {
         );
         assert!(res.is_err());
         assert!(!hit, "guard must not connect");
+    }
+
+    #[tokio::test]
+    async fn onion_nodes_are_skipped_without_a_request() {
+        let f = fetcher(false);
+        for via in ["nostr:38421", "cli"] {
+            let n = node("http://someroutstrnode.onion", via);
+            let res = f.poll(&n, Duration::from_secs(1)).await;
+            let err = res.unwrap_err().0;
+            assert!(err.contains("onion"), "{via}: {err}");
+        }
+        // A non-onion URL that merely mentions .onion in its path is fetched.
+        let (url, listener) = listen().await;
+        let n = node(&format!("{url}/onion.html"), "cli");
+        let (res, hit) = tokio::join!(f.fetch(&n), answer_once(&listener, MODELS));
+        assert!(hit, "path mentioning .onion must not be skipped");
+        assert!(res.is_ok());
     }
 
     #[tokio::test]
