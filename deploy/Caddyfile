@@ -13,6 +13,10 @@
 }
 
 {$DOMAIN:tokenstats.ai} {
+	tls {
+		key_type p384
+	}
+
 	encode gzip zstd
 
 	header {
@@ -26,7 +30,11 @@
 
 	reverse_proxy tokenstats:8080 {
 		health_uri /health
-		health_interval 30s
+		# Tighter than Caddy's defaults: the app's /health is cheap, and a
+		# 15s cadence means a restart is picked up within one health cycle.
+		health_interval 15s
+		health_timeout 20s
+		health_fails 3
 	}
 
 	log {
