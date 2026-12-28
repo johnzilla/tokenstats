@@ -38,6 +38,39 @@ pub async fn get_with_retry(
         other => other,
     }
 }
+
+/// Largest JSON body accepted from a polled node. Nodes are untrusted (anyone
+/// can announce one on Nostr), and `Response::json` would otherwise read an
+/// arbitrarily large body into memory before parsing — one hostile node could
+/// OOM a small host.
+pub const MAX_NODE_BODY_BYTES: usize = 10 * 1024 * 1024;
+
+/// Largest JSON body accepted from an operator-configured reference catalog
+/// (`--openrouter-url` / `--orcarouter-url`). Trusted URLs, generous cap.
+pub const MAX_CATALOG_BODY_BYTES: usize = 32 * 1024 * 1024;
+
+/// Read a response body up to `max` bytes, then parse it as JSON.
+///
+/// Rejects a lying oversized `Content-Length` before reading, and bails
+/// mid-stream once the cap is hit, so memory stays bounded either way.
+pub async fn read_json_capped(
+    mut resp: reqwest::Response,
+    max: usize,
+) -> anyhow::Result<serde_json::Value> {
+    if let Some(len) = resp.content_length() {
+        if len > max as u64 {
+            anyhow::bail!("response body of {len} bytes exceeds the {max}-byte cap");
+        }
+    }
+    let mut buf = Vec::with_capacity(64 * 1024);
+    while let Some(chunk) = resp.chunk().await? {
+        if buf.len() + chunk.len() > max {
+            anyhow::bail!("response body exceeds the {max}-byte cap");
+        }
+        buf.extend_from_slice(&chunk);
+    }
+    Ok(serde_json::from_slice(&buf)?)
+}
 pub use reference::{ReferenceCatalog, OPENROUTER, ORCAROUTER};
 
 use std::collections::HashMap;

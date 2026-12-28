@@ -5,11 +5,11 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use chrono::Utc;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use crate::store::{NodeInfo, ProviderNode, Quote};
 
-use super::catalog::parse_models_payload;
+use super::catalog::{parse_models_payload, CatalogModel};
 use super::netguard;
 
 /// Node was not polled because its endpoint is not public (SSRF guard).
@@ -83,6 +83,24 @@ pub struct NodePoll {
     pub info: Result<(NodeInfo, u64)>,
 }
 
+/// Cap on models accepted from one node's catalog. Nodes are untrusted; a
+/// huge listing would otherwise blow up memory, the board, and the
+/// cross-source outlier medians. Reference catalogs are not capped here —
+/// they legitimately list more.
+pub const MAX_MODELS_PER_NODE: usize = 2_000;
+
+/// Keep the first `max` models of an untrusted catalog. Returns the kept
+/// models and whether anything was dropped.
+fn cap_models(models: Vec<CatalogModel>, max: usize) -> (Vec<CatalogModel>, bool) {
+    let truncated = models.len() > max;
+    let models = if truncated {
+        models.into_iter().take(max).collect()
+    } else {
+        models
+    };
+    (models, truncated)
+}
+
 async fn fetch_node_info(client: &reqwest::Client, node: &ProviderNode) -> Result<(NodeInfo, u64)> {
     let base = node.endpoint.trim_end_matches('/');
     let url = if base.ends_with("/v1") {
@@ -121,7 +139,14 @@ async fn fetch_node_quotes(
         match try_fetch(client, url).await {
             Ok(body) => {
                 let latency_ms = started.elapsed().as_millis() as u64;
-                let models = parse_models_payload(&body);
+                let (models, truncated) =
+                    cap_models(parse_models_payload(&body), MAX_MODELS_PER_NODE);
+                if truncated {
+                    // Visible at production log level: with `replace_catalog`
+                    // dropping everything not listed, a cap hit on a node
+                    // that shuffles its catalog order looks like a delisting.
+                    warn!(%url, cap = MAX_MODELS_PER_NODE, "node catalog truncated at cap");
+                }
                 debug!(%url, n = models.len(), latency_ms, "Routstr models response");
                 let now = Utc::now();
                 let quotes = models
@@ -169,7 +194,9 @@ async fn try_fetch(client: &reqwest::Client, url: &str) -> Result<serde_json::Va
     if !resp.status().is_success() {
         anyhow::bail!("GET {url} → {}", resp.status());
     }
-    resp.json().await.with_context(|| format!("JSON {url}"))
+    super::read_json_capped(resp, super::MAX_NODE_BODY_BYTES)
+        .await
+        .with_context(|| format!("JSON {url}"))
 }
 
 #[cfg(test)]
@@ -294,5 +321,75 @@ mod tests {
         assert!(hit);
         let err = format!("{:#}", res.unwrap_err());
         assert!(err.contains("redirect blocked"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn lying_content_length_is_rejected_before_reading() {
+        let (url, listener) = listen().await;
+        let resp = "HTTP/1.1 200 OK\r\ncontent-length: 999999999\r\nconnection: close\r\n\r\nok";
+        let client = reqwest::Client::new();
+        let (res, hit) = tokio::join!(
+            async {
+                let resp = client.get(&url).send().await.unwrap();
+                super::super::read_json_capped(resp, 1024).await
+            },
+            answer_once(&listener, resp),
+        );
+        assert!(hit);
+        assert!(res.unwrap_err().to_string().contains("cap"));
+    }
+
+    #[tokio::test]
+    async fn streamed_body_over_the_cap_is_rejected() {
+        let (url, listener) = listen().await;
+        // No content-length: 64 bytes streamed, cap 16.
+        let resp = "HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n\
+            0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let client = reqwest::Client::new();
+        let (res, hit) = tokio::join!(
+            async {
+                let resp = client.get(&url).send().await.unwrap();
+                super::super::read_json_capped(resp, 16).await
+            },
+            answer_once(&listener, resp),
+        );
+        assert!(hit);
+        assert!(res.unwrap_err().to_string().contains("cap"));
+    }
+
+    #[tokio::test]
+    async fn body_within_the_cap_parses() {
+        let (url, listener) = listen().await;
+        let client = reqwest::Client::new();
+        let (res, hit) = tokio::join!(
+            async {
+                let resp = client.get(&url).send().await.unwrap();
+                super::super::read_json_capped(resp, 1024).await
+            },
+            answer_once(&listener, MODELS),
+        );
+        assert!(hit);
+        assert_eq!(res.unwrap()["data"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn node_catalog_is_capped() {
+        let model = |i: usize| CatalogModel {
+            id: format!("m{i}"),
+            name: None,
+            prices: crate::pricing::NormalizedPrices::empty(),
+            context_length: None,
+            kind: "chat".into(),
+            caps: Default::default(),
+        };
+        let (capped, truncated) = cap_models((0..5).map(model).collect(), 3);
+        assert!(truncated);
+        assert_eq!(capped.len(), 3);
+        assert_eq!(capped[2].id, "m2");
+
+        let (capped, truncated) = cap_models(vec![model(0)], 3);
+        assert!(!truncated && capped.len() == 1);
+        let (capped, truncated) = cap_models(vec![], 3);
+        assert!(!truncated && capped.is_empty());
     }
 }
