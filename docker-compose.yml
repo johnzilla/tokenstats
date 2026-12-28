@@ -63,6 +63,11 @@ services:
       - tokenstats
     security_opt:
       - no-new-privileges:true
+    # The app needs no capabilities (unprivileged port 8080 inside the
+    # container) and no unbounded memory: a rogue catalog can't OOM the host.
+    cap_drop:
+      - ALL
+    mem_limit: 512m
     read_only: true
     tmpfs:
       - /tmp
