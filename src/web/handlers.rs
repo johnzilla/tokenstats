@@ -2611,11 +2611,28 @@ fn fmt_delta(d: Option<f64>) -> String {
     }
 }
 
+/// Quote a CSV cell when needed, and neutralize spreadsheet formula
+/// injection: cells whose value starts with `= + - @` (or tab/CR) are
+/// evaluated as formulas by Excel/LibreOffice on open. Provider names, model
+/// ids and endpoints come from untrusted catalogs and Nostr announcements, so
+/// a hostile node naming itself `=WEBSERVICE(…)` must not execute in a
+/// spreadsheet when someone opens `/export.csv`. The leading `'` is the
+/// standard mitigation; numeric fields never go through here, so negative
+/// deltas keep their sign.
 fn csv_cell(s: &str) -> String {
-    if s.contains(',') || s.contains('"') || s.contains('\n') {
-        format!("\"{}\"", s.replace('"', "\"\""))
+    let escape = matches!(
+        s.as_bytes().first(),
+        Some(b'=' | b'+' | b'-' | b'@' | b'\t' | b'\r')
+    );
+    let body = if escape {
+        format!("'{s}")
     } else {
         s.to_string()
+    };
+    if body.contains(',') || body.contains('"') || body.contains('\n') || body.contains('\r') {
+        format!("\"{}\"", body.replace('"', "\"\""))
+    } else {
+        body
     }
 }
 
@@ -2931,6 +2948,26 @@ mod tests {
         store.record_fetch("routstr", "n", "https://n", Ok(1));
         let f = store.fetch_statuses().remove(0);
         assert_eq!(node_status(false, Some(&f)), "healthy");
+    }
+
+    #[test]
+    fn csv_cells_neutralize_formula_injection() {
+        // Spreadsheet-dangerous prefixes get a leading apostrophe (and quotes
+        // when the value contains any).
+        assert_eq!(
+            csv_cell("=WEBSERVICE(\"http://x\")"),
+            "\"'=WEBSERVICE(\"\"http://x\"\")\""
+        );
+        assert_eq!(csv_cell("=cmd"), "'=cmd");
+        assert_eq!(csv_cell("+1+1"), "'+1+1");
+        assert_eq!(csv_cell("-x"), "'-x");
+        assert_eq!(csv_cell("@SUM(A1)"), "'@SUM(A1)");
+        assert_eq!(csv_cell("\t=x"), "'\t=x");
+        // Ordinary values unchanged, quoting rules kept.
+        assert_eq!(csv_cell("deepseek/deepseek-v4"), "deepseek/deepseek-v4");
+        assert_eq!(csv_cell("a,b"), "\"a,b\"");
+        assert_eq!(csv_cell("say \"hi\""), "\"say \"\"hi\"\"\"");
+        assert_eq!(csv_cell(""), "");
     }
 
     #[test]
