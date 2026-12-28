@@ -35,7 +35,7 @@ Do not invent parallel crates or a workspace unless asked. Keep the binary singl
 
 ### Rust
 
-- Edition 2021, MSRV 1.86 (`Cargo.toml` `rust-version`, `Dockerfile` builder and the CI `msrv` job move together).
+- Edition 2021, MSRV 1.95 (`Cargo.toml` `rust-version`, `Dockerfile` builder and the CI `msrv` job move together).
 - Errors: `anyhow` at boundaries; avoid panics in request paths.
 - Logging: `tracing` with module targets; `--log-json` for containers.
 - Async: Tokio `full`; background work via `tokio::spawn` + `CancellationToken`.

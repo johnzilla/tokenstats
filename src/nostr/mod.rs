@@ -19,9 +19,10 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use chrono::{DateTime, Utc};
+use futures_util::StreamExt;
 use nostr_sdk::prelude::*;
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, info, warn};
+use tracing::{debug, info};
 
 use crate::store::{normalize_endpoint, ProviderNode, Store};
 
@@ -48,23 +49,24 @@ pub async fn run_listener(
 ) -> Result<()> {
     info!(relays = relays.len(), ?kinds, "starting Nostr listener");
 
-    let keys = Keys::generate();
-    let client = Client::new(&keys);
+    // Listen-only: no signer, nothing is ever published. The SDK verifies
+    // event signatures on receipt.
+    let client = Client::default();
 
-    client
-        .add_relays(relays.clone())
-        .await
-        .context("failed to add relays")?;
     for url in &relays {
+        client
+            .add_relay(url)
+            .await
+            .with_context(|| format!("failed to add relay {url}"))?;
         info!(%url, "relay configured");
     }
 
     client.connect().await;
 
-    let kinds_u64: Vec<Kind> = kinds.iter().map(|k| Kind::Custom(u64::from(*k))).collect();
+    let kinds_u64: Vec<Kind> = kinds.iter().map(|k| Kind::Custom(*k)).collect();
     let filter = Filter::new().kinds(kinds_u64).limit(500);
-    let sub_id = client.subscribe(vec![filter], None).await;
-    info!(%sub_id, ?kinds, "subscribed to Routstr provider announcements");
+    let sub = client.subscribe(vec![filter]).await?;
+    info!(sub_id = %sub.id(), ?kinds, "subscribed to Routstr provider announcements");
 
     let mut notifications = client.notifications();
 
@@ -74,31 +76,17 @@ pub async fn run_listener(
                 info!("nostr listener received shutdown");
                 break;
             }
-            notification = notifications.recv() => {
+            notification = notifications.next() => {
                 match notification {
-                    Ok(RelayPoolNotification::Event { event, .. }) => {
+                    Some(ClientNotification::Event { event, .. }) => {
                         if let Err(e) = handle_event(&store, &event) {
                             debug!(error = %e, "skipped Nostr event");
                         }
                     }
-                    Ok(RelayPoolNotification::Message { .. }) => {}
-                    Ok(RelayPoolNotification::RelayStatus { relay_url, status }) => {
-                        debug!(%relay_url, ?status, "relay status");
-                    }
-                    Ok(RelayPoolNotification::Stop) => {
-                        info!("Nostr pool stopped");
+                    Some(_) => {}
+                    None => {
+                        info!("nostr notification stream ended");
                         break;
-                    }
-                    Ok(RelayPoolNotification::Shutdown) => {
-                        info!("Nostr pool shutdown");
-                        break;
-                    }
-                    Err(e) => {
-                        warn!(error = %e, "notification channel error");
-                        tokio::select! {
-                            _ = cancel.cancelled() => break,
-                            _ = tokio::time::sleep(Duration::from_secs(1)) => {}
-                        }
                     }
                 }
             }
@@ -112,14 +100,12 @@ pub async fn run_listener(
         }
     }
 
-    if let Err(e) = client.disconnect().await {
-        warn!(error = %e, "nostr disconnect error (ignored during shutdown)");
-    }
+    client.disconnect().await;
     Ok(())
 }
 
 fn handle_event(store: &Store, event: &Event) -> Result<()> {
-    let kind = event.kind.as_u32();
+    let kind = event.kind.as_u16();
     debug!(
         id = %event.id,
         kind,
@@ -170,7 +156,7 @@ fn handle_event(store: &Store, event: &Event) -> Result<()> {
         discovered_via: format!("nostr:{kind}"),
         // When the node announced itself, not when a relay replayed it; clamped
         // so a future-dated event can't dodge the node TTL.
-        last_seen: DateTime::from_timestamp(event.created_at.as_u64() as i64, 0)
+        last_seen: DateTime::from_timestamp(event.created_at.as_secs() as i64, 0)
             .unwrap_or_else(Utc::now)
             .min(Utc::now()),
         reliability: 0.0,
@@ -207,7 +193,7 @@ struct TagFields {
 fn parse_tags(tags: &[Tag]) -> TagFields {
     let mut out = TagFields::default();
     for t in tags {
-        let v = t.as_vec();
+        let v = t.as_slice();
         let Some(kind) = v.first().map(String::as_str) else {
             continue;
         };
@@ -308,7 +294,7 @@ mod identity_tests {
         let hex = "7efd1dff86991cf6448780837a6c6dbbf79bb9b80dbc5b65b163191f0443b5a7";
         let npub = "npub10m73mluxnyw0v3y8szph5mrdh0mehwdcpk79ked3vvv37pzrkknshfwwd3";
         assert_eq!(same_pubkey(Some(hex), Some(npub)), Some(true));
-        let other = nostr_sdk::Keys::generate().public_key().to_hex();
+        let other = nostr_sdk::prelude::Keys::generate().public_key().to_hex();
         assert_eq!(same_pubkey(Some(&other), Some(npub)), Some(false));
         assert_eq!(same_pubkey(Some(hex), Some("not-a-key")), Some(false));
         assert_eq!(same_pubkey(None, Some(npub)), None);
