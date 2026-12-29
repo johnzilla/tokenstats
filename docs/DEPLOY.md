@@ -33,7 +33,7 @@ Note your SSH key **ID** (or fingerprint) from the list. Examples below use plac
 
 | Concern | Status |
 |---------|--------|
-| Multi-stage build | Yes — `rust:1.86-bookworm` → `debian:bookworm-slim` (keep in step with `rust-version` and the CI `msrv` job) |
+| Multi-stage build | Yes — `rust:1.95-bookworm` → `debian:bookworm-slim` (keep in step with `rust-version` and the CI `msrv` job) |
 | Non-root | Yes — uid `10001` `tokenstats` |
 | Healthcheck | Yes — `GET /health` |
 | Graceful stop | `STOPSIGNAL SIGTERM` + compose `stop_grace_period: 20s` (final SQLite snapshot) |

@@ -9,14 +9,14 @@ Rust CLI + lightweight Axum dashboard. Listens on Nostr for provider discovery (
 ## Quick start
 
 ```bash
-# Requires Rust 1.86+
+# Requires Rust 1.95+
 cargo run --release -- serve
 
 # Dashboard
 open http://127.0.0.1:8080/
 ```
 
-First boot pulls the OpenRouter and OrcaRouter models catalogs (~650 quotes), Coinbase BTC/USD, and (unless disabled) connects to Nostr relays for Routstr kind **38421** node announcements.
+First boot pulls the OpenRouter and OrcaRouter model catalogs, Coinbase BTC/USD, and (unless disabled) connects to Nostr relays for Routstr kind **38421** node announcements.
 
 ## CLI
 
@@ -60,6 +60,7 @@ cargo run -- serve --bind 0.0.0.0:8080 --db ./tokenstats.db
 | **Capabilities** | `tools` / `reasoning` / `vision` tags per model (dashed = inferred from OpenRouter / OrcaRouter for Routstr nodes); pills filter on them |
 | **Δ out** | Price change vs previous catalog snapshot |
 | **Hover → copy** | **curl** or OpenAI-compatible **config** JSON for that quote; **compare** opens the model across sources |
+| **Navigation** | Site nav on every page (Board · Compare · History · API · GitHub); the title links back to the default board; when filters are active a `viewing: … ✕ reset` line names them and clears them in one click |
 | **Compare** | `/compare?model=…`: one model's offers from every source side by side, cheapest first, with spread and cheapest healthy offer |
 | **History** | `/history?model=…`: each offer's blend over 1/7/30/90 days (server-rendered SVG) and a log of published price changes; `?changed=1` lists what moved |
 | **Export CSV** | Current filtered view → `/export.csv?...` |
@@ -143,7 +144,7 @@ See [docs/USAGE.md](./docs/USAGE.md) for the full list. `SIGINT` / `SIGTERM` tri
 
 ## Docker (DigitalOcean Droplet)
 
-CI publishes `ghcr.io/johnzilla/tokenstats` (`:latest`, `:sha-<short>`) for every green `main`; production pulls it.
+CI publishes `ghcr.io/johnzilla/tokenstats` (`:latest`, `:sha-<short>`) for every green `main`, plus immutable `:vX.Y.Z` images + GitHub Release notes for each signed version tag; production pulls it.
 
 ```bash
 # Production with Caddy HTTPS (set DOMAIN in .env — see deploy/env.example)
@@ -165,7 +166,7 @@ cargo run -- serve --no-nostr -v
 cargo build --release
 ```
 
-CI runs fmt, clippy (warnings denied) and tests on Rust 1.99.1, plus `cargo check` on the 1.86 MSRV, for every PR and push to `main`.
+CI runs fmt, clippy (warnings denied) and tests on Rust 1.99.1, plus `cargo check` on the 1.95 MSRV, for every PR and push to `main`.
 
 ## Related docs
 

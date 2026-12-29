@@ -85,7 +85,7 @@ Relays keep replaying announcements from nodes whose domains are long gone, so a
 
 Nostr announcements are unauthenticated, so by default tokenstats **never requests** a Nostr-discovered node whose host is, or resolves to, a non-public address: loopback (`127/8`, `::1`, `localhost`, `*.localhost`), RFC1918 (`10/8`, `172.16/12`, `192.168/16`), CGNAT `100.64/10`, link-local (`169.254/16` incl. cloud metadata `169.254.169.254`, `fe80::/10`), unique-local `fc00::/7`, unspecified (`0.0.0.0/8`, `::`) and multicast/broadcast. The guarded client connects only to checked addresses (no DNS rebinding) and refuses redirects to such hosts.
 
-- Skipped nodes still appear in `GET /api/nodes` with `skip_reason` set (e.g. `"127.0.0.1 is loopback"`), `status: "skipped"` and `failure_class: "ssrf_skip"`; they get no reliability samples. `skip_reason` is `null` for polled nodes.
+- Skipped nodes still appear in `GET /api/nodes` with `skip_reason` set (e.g. `"127.0.0.1 is loopback"`, or `"onion endpoint: no Tor proxy support built in"` for announced `.onion` hosts), `status: "skipped"` and `failure_class: "ssrf_skip"`; they get no reliability samples. `skip_reason` is `null` for polled nodes.
 - Operator-seeded `--node` endpoints are trusted, so `--node http://127.0.0.1:8000` works for local Routstr testing.
 - On a trusted LAN, `--allow-private-nodes` (`TOKENSTATS_ALLOW_PRIVATE_NODES=true`) polls private Nostr-announced nodes too. Don't enable it on a public deployment.
 
@@ -144,6 +144,10 @@ tokenstats serve --no-nostr --no-poll --db data/tokenstats.db
 Restores quotes/nodes from SQLite; no network polling.
 
 ## Dashboard tips
+
+### Getting around
+
+The header nav — **Board · Compare · History · API · GitHub** — is on every page, with the current page highlighted, and the `tokenstats` title links back to the default board. When any filter is active, a `viewing: …` line under the pills names the active filters (source, preset, model, quality, blend, thresholds) with a dashed **✕ reset** pill back to the default view. On wide screens table headers stay sticky while you scroll a long board; on small screens each board scrolls horizontally in place.
 
 ### Best Now
 
@@ -264,7 +268,7 @@ curl -s localhost:8080/api/nodes | jq
 |---------|-------------|
 | Empty board | Wait for the first catalog poll; check logs with `-v` |
 | No nodes | Nostr blocked? Use `--node URL` or wait for kind 38421 events |
-| Node has `skip_reason` | Its announced endpoint is private/loopback; seed it with `--node` or use `--allow-private-nodes` on a trusted LAN |
+| Node has `skip_reason` | Private/loopback endpoint: seed it with `--node` or use `--allow-private-nodes` on a trusted LAN. `.onion` endpoint: not fetchable (no Tor support); it stays listed as `skipped` |
 | Sats show `—` | BTC/USD fetch failed (Coinbase); USD columns still work |
 | Deltas always `—` | Need a second catalog poll after prices change |
 | Stale data after restart | Confirm `--db` path; avoid `--no-persist` if you want restore |
