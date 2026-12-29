@@ -1115,18 +1115,11 @@ pub async fn dashboard(
 </head>
 <body>
   <header>
-    <h1><span>token</span>stats</h1>
+    <h1><a href="/" title="Board — clears all filters"><span>token</span>stats</a></h1>
     <span class="badge">LIVE</span>
     <span class="meta">{quotes} quotes · {nodes} nodes · {btc}{filter_note}</span>
     <span class="meta" title="Freshest quote observation vs page render">{last_label} · {page_label}</span>
-    <span class="meta links">
-      <a href="{csv_href}">Export CSV</a>
-      <a href="/compare">Compare</a>
-      <a href="/history?changed=1&amp;days=7">History</a>
-      <a href="/api/summary">/api/summary</a>
-      <a href="/api/quotes">/api/quotes</a>
-      <a href="/health">/health</a>
-    </span>
+    {nav}
   </header>
   {feed_strip}
 
@@ -1153,12 +1146,13 @@ pub async fn dashboard(
     {capability_pills}
     <span class="meta">dashed = inferred from OpenRouter / OrcaRouter</span>
   </div>
+  {filter_state}
 
   <h2>
     Best Now
     <span class="hint">cheapest blended · node under price</span>
   </h2>
-  <table>
+  <div class="table-wrap"><table>
     <thead>
       <tr>
         <th>Family</th>
@@ -1173,14 +1167,14 @@ pub async fn dashboard(
     <tbody>
       {best_rows}
     </tbody>
-  </table>
+  </table></div>
 
   <h2>
     Price board
     <span class="hint">USD · sats · blend 1:{ratio_i} · hover row to copy curl / OpenAI config</span>
     <a class="export" href="{csv_href}">↓ Export CSV (current view)</a>
   </h2>
-  <table>
+  <div class="table-wrap"><table>
     <thead>
       <tr>
         <th>Source</th>
@@ -1201,10 +1195,10 @@ pub async fn dashboard(
     <tbody>
       {rows}
     </tbody>
-  </table>
+  </table></div>
 
   <h2>Nodes <span class="hint">dormant = 5+ failed polls in a row, polled on a backoff (hover status for the error) · reliability = successful polls / total (last hour; hover for 24h / 7d) · latency = /v1/info probe (else catalog fetch), 24h · id ✓ = /v1/info npub matches the announcing key</span></h2>
-  <table>
+  <div class="table-wrap"><table>
     <thead>
       <tr>
         <th>Name</th>
@@ -1220,12 +1214,9 @@ pub async fn dashboard(
     <tbody>
       {node_rows}
     </tbody>
-  </table>
+  </table></div>
 
-  <footer>
-    Sovereign inference market observability · OpenRouter + OrcaRouter + Routstr · MPL-2.0
-    · auto-refresh 15s · last data {last_label}
-  </footer>
+  {footer}
   <div id="toast" class="toast" role="status"></div>
   <script src="/static/app.js"></script>
 </body>
@@ -1237,6 +1228,9 @@ pub async fn dashboard(
         last_label = last_label,
         analytics = analytics_tags(&state),
         feed_strip = feed_strip,
+        nav = site_nav("board"),
+        filter_state = filter_state_line(&q),
+        footer = site_footer(&format!("auto-refresh 15s · last data {last_label}")),
         quality_pills = quality_pills,
         capability_pills = capability_pills,
         page_label = page_label,
@@ -1346,9 +1340,6 @@ pub async fn compare_page(
         .iter()
         .map(|flag| capability_pill(&q, "/compare", flag, None))
         .collect();
-    let api_href = format!("/api/compare{}", q.qs(&[]));
-    let board_href = format!("/{}", q.qs(&[]));
-    let history_href = format!("/history{}", q.qs(&[]));
 
     let html = format!(
         r#"<!DOCTYPE html>
@@ -1363,13 +1354,9 @@ pub async fn compare_page(
 </head>
 <body>
   <header>
-    <h1><span>token</span>stats</h1>
+    <h1><a href="/" title="Board — clears all filters"><span>token</span>stats</a></h1>
     <span class="meta">compare one model across sources · blend 1:{ratio_i}</span>
-    <span class="meta links">
-      <a href="{board_href}">Board</a>
-      <a href="{history_href}">History</a>
-      <a href="{api_href}">/api/compare</a>
-    </span>
+    {nav}
   </header>
   <form class="search" method="get" action="/compare">
     <input type="search" name="model" value="{model_attr}" placeholder="model id, e.g. claude-sonnet-4.5 or deepseek" aria-label="Model"/>
@@ -1390,7 +1377,7 @@ pub async fn compare_page(
   </div>
   <p class="meta">{heading} · ids are joined on a canonical key (vendor prefix, case, <code>.</code>/<code>_</code> and release date ignored) · cheapest blend first</p>
   {sections}
-  <footer>tokenstats · observe only: prices are catalog list prices, not measured spend</footer>
+  {footer}
   <div id="toast" class="toast" role="status"></div>
   <script src="/static/app.js"></script>
 </body>
@@ -1398,10 +1385,9 @@ pub async fn compare_page(
         title = esc(if model.is_empty() { "models" } else { model }),
         css = APP_CSS,
         analytics = analytics_tags(&state),
+        nav = site_nav("compare"),
+        footer = site_footer(""),
         ratio_i = ratio as i32,
-        board_href = esc_attr(&board_href),
-        history_href = esc_attr(&history_href),
-        api_href = esc_attr(&api_href),
         model_attr = esc_attr(model),
     );
     ([(header::CACHE_CONTROL, "no-store")], Html(html))
@@ -1605,9 +1591,6 @@ pub async fn history_page(
     .iter()
     .map(|(key, label, current)| toggle_pill(&q, "/history", key, label, None, *current))
     .collect();
-    let api_href = format!("/api/history{}", q.qs(&[]));
-    let compare_href = format!("/compare{}", q.qs(&[("days", None), ("changed", None)]));
-
     let html = format!(
         r#"<!DOCTYPE html>
 <html lang="en">
@@ -1621,13 +1604,9 @@ pub async fn history_page(
 </head>
 <body>
   <header>
-    <h1><span>token</span>stats</h1>
+    <h1><a href="/" title="Board — clears all filters"><span>token</span>stats</a></h1>
     <span class="meta">price history · blend 1:{ratio_i}{since}</span>
-    <span class="meta links">
-      <a href="/">Board</a>
-      <a href="{compare_href}">Compare</a>
-      <a href="{api_href}">/api/history</a>
-    </span>
+    {nav}
   </header>
   <form class="search" method="get" action="/history">
     <input type="search" name="model" value="{model_attr}" placeholder="model id, e.g. claude-sonnet-4.5 or deepseek" aria-label="Model"/>
@@ -1644,7 +1623,7 @@ pub async fn history_page(
   </div>
   <p class="meta">A point is recorded when a catalog's published price changes (USD, or sats for sats-only nodes) · offers joined on the canonical model id, as on Compare</p>
   {sections}
-  <footer>tokenstats · observe only: prices are catalog list prices, not measured spend</footer>
+  {footer}
   <div id="toast" class="toast" role="status"></div>
   <script src="/static/app.js"></script>
 </body>
@@ -1652,9 +1631,9 @@ pub async fn history_page(
         title = esc(if model.is_empty() { "models" } else { model }),
         css = APP_CSS,
         analytics = analytics_tags(&state),
+        nav = site_nav("history"),
+        footer = site_footer(""),
         ratio_i = ratio as i32,
-        compare_href = esc_attr(&compare_href),
-        api_href = esc_attr(&api_href),
         model_attr = esc_attr(model),
     );
     ([(header::CACHE_CONTROL, "no-store")], Html(html))
@@ -2224,6 +2203,89 @@ fn btc_age_secs(state: &AppState) -> Option<i64> {
 
 fn freshest_ts(quotes: &[Quote]) -> Option<DateTime<Utc>> {
     quotes.iter().map(|q| q.observed_at).max()
+}
+
+/// Shared site navigation. `active` is "board" | "compare" | "history"; the
+/// GitHub link opens the repo (docs, issues, MPL-2.0 source).
+fn site_nav(active: &str) -> String {
+    let link = |href: &str, label: &str, key: &str| {
+        let cls = if key == active {
+            r#" class="active""#
+        } else {
+            ""
+        };
+        format!(r#"<a href="{href}"{cls}>{label}</a>"#)
+    };
+    format!(
+        r#"<nav class="site-nav">{}{}{}<a href="/api/summary">API</a><a href="https://github.com/johnzilla/tokenstats" target="_blank" rel="noopener">GitHub ↗</a></nav>"#,
+        link("/", "Board", "board"),
+        link("/compare", "Compare", "compare"),
+        link("/history", "History", "history"),
+    )
+}
+
+/// Shared footer. `extra` carries page-specific notes (dashboard freshness).
+fn site_footer(extra: &str) -> String {
+    let extra = if extra.is_empty() {
+        String::new()
+    } else {
+        format!(" · {extra}")
+    };
+    format!(
+        r#"<footer>Sovereign inference market observability · OpenRouter + OrcaRouter + Routstr · prices are catalog list prices, not measured spend · <a href="https://github.com/johnzilla/tokenstats" target="_blank" rel="noopener">source</a> · MPL-2.0{extra}</footer>"#
+    )
+}
+
+/// "viewing: …" summary of the active filters with a one-click reset, shown
+/// only when something is actually filtered. User-provided values are escaped.
+fn filter_state_line(q: &QuotesQuery) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(s) = q.source.as_deref().filter(|s| !s.is_empty()) {
+        parts.push(format!("source={}", esc(s)));
+    }
+    if let Some(p) = q.preset() {
+        parts.push(format!("preset={}", p.slug()));
+    }
+    if let Some(m) = q.model.as_deref().filter(|m| !m.is_empty()) {
+        parts.push(format!("model={}", esc(m)));
+    }
+    if let Some(k) = q.kind.as_deref().filter(|k| !k.is_empty()) {
+        parts.push(format!("kind={}", esc(k)));
+    }
+    if truthy(q.healthy.as_deref()) {
+        parts.push("healthy".into());
+    }
+    if truthy(q.exclude_stale.as_deref()) {
+        parts.push("hide stale".into());
+    }
+    if truthy(q.exclude_outliers.as_deref()) {
+        parts.push("hide outliers".into());
+    }
+    if let Some(c) = q.capabilities.as_deref().filter(|c| !c.is_empty()) {
+        parts.push(format!("caps={}", esc(c)));
+    }
+    if let Some(a) = q.max_age() {
+        parts.push(format!("age≤{a}s"));
+    }
+    if let Some(r) = reliability_floor(q.min_reliability) {
+        parts.push(format!("rel≥{}", fmt_pct(Some(r))));
+    }
+    if let Some(r) = reliability_floor(q.min_reliability_24h) {
+        parts.push(format!("rel24≥{}", fmt_pct(Some(r))));
+    }
+    if let Some(l) = q.max_latency_ms {
+        parts.push(format!("lat≤{l}ms"));
+    }
+    if (q.blend_ratio() - DEFAULT_BLEND_RATIO).abs() > f64::EPSILON {
+        parts.push(format!("blend 1:{:.0}", q.blend_ratio()));
+    }
+    if parts.is_empty() {
+        return String::new();
+    }
+    format!(
+        r#"<div class="filter-state"><span class="muted">viewing:</span> {}<a class="pill pill-reset" href="/" title="Back to the default board">✕ reset</a></div>"#,
+        parts.join(" · ")
+    )
 }
 
 /// A quote is an outlier when its blend is this many times off the median.
@@ -2968,6 +3030,62 @@ mod tests {
         assert_eq!(csv_cell("a,b"), "\"a,b\"");
         assert_eq!(csv_cell("say \"hi\""), "\"say \"\"hi\"\"\"");
         assert_eq!(csv_cell(""), "");
+    }
+
+    #[tokio::test]
+    async fn nav_footer_and_reset_affordance() {
+        // Dashboard: nav with Board active, h1 links home, footer carries the
+        // source + license, tables are wrapped for sticky/mobile scrolling.
+        let html = html_of(
+            dashboard(State(state()), Query(query("")))
+                .await
+                .into_response(),
+        )
+        .await;
+        assert!(html.contains(r#"<nav class="site-nav"><a href="/" class="active">Board</a>"#));
+        assert!(html.contains(r#"<h1><a href="/""#));
+        assert!(html.contains("github.com/johnzilla/tokenstats"));
+        assert!(html.contains("MPL-2.0"));
+        assert!(html.contains("not measured spend"));
+        assert!(html.contains(r#"<div class="table-wrap"><table>"#));
+        assert!(
+            !html.contains(r#"class="pill pill-reset""#),
+            "no reset affordance when unfiltered"
+        );
+
+        // Filtered: the viewing line names the filters and offers a reset.
+        let html = html_of(
+            dashboard(
+                State(state()),
+                Query(query("source=routstr&healthy=1&ratio=4")),
+            )
+            .await
+            .into_response(),
+        )
+        .await;
+        assert!(html.contains(r#"class="pill pill-reset""#));
+        assert!(html.contains("viewing:"));
+        assert!(html.contains("source=routstr"));
+        assert!(html.contains("healthy"));
+        assert!(html.contains("blend 1:4"));
+
+        // Compare/history: same nav, their own active page, no reset line.
+        let html = html_of(
+            compare_page(State(state()), Query(query("")))
+                .await
+                .into_response(),
+        )
+        .await;
+        assert!(html.contains(r#"<a href="/compare" class="active">Compare</a>"#));
+        assert!(!html.contains(r#"class="pill pill-reset""#));
+        let html = html_of(
+            history_page(State(state()), Query(query("")))
+                .await
+                .into_response(),
+        )
+        .await;
+        assert!(html.contains(r#"<a href="/history" class="active">History</a>"#));
+        assert!(!html.contains(r#"class="pill pill-reset""#));
     }
 
     #[test]

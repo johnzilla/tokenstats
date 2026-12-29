@@ -30,6 +30,7 @@ h1 {
   letter-spacing: 0.04em;
 }
 h1 span { color: var(--accent); }
+h1 a { color: inherit; text-decoration: none; }
 h2 {
   margin: 1.5rem 0 0.65rem; font-size: 0.8rem; font-weight: 500;
   color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em;
@@ -41,6 +42,13 @@ h2 .export {
   font-size: 0.75rem;
 }
 .meta { color: var(--muted); font-size: 0.85rem; }
+.site-nav {
+  display: inline-flex; flex-wrap: wrap; gap: 0.3rem 0.9rem;
+  margin-left: auto; font-size: 0.85rem;
+}
+.site-nav a { color: var(--muted); text-decoration: none; }
+.site-nav a:hover { color: var(--accent); }
+.site-nav a.active { color: var(--text); box-shadow: 0 1px 0 var(--accent); }
 .badge {
   display: inline-block; padding: 0.15rem 0.5rem;
   border: 1px solid var(--border); border-radius: 999px;
@@ -57,10 +65,16 @@ h2 .export {
 .pill span { color: var(--accent); }
 .pill.active { border-color: var(--accent); color: var(--text); }
 .pill:hover { border-color: var(--muted); }
+.pill-reset { border-style: dashed; }
+.pill-reset:hover { color: var(--up); border-color: var(--up); }
+.filter-state {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem;
+  margin: 0.35rem 0 0; color: var(--text); font-size: 0.75rem;
+}
 table {
   width: 100%; border-collapse: collapse;
   background: var(--panel); border: 1px solid var(--border);
-  border-radius: 8px; overflow: hidden;
+  border-radius: 8px; overflow: clip;
 }
 th, td {
   text-align: left; padding: 0.5rem 0.7rem;
@@ -212,3 +226,18 @@ a { color: var(--accent); }
 .hl-5 { color: #4dd0e1; }
 .hl-6 { color: #f78c6c; }
 .hl-7 { color: var(--text); }
+
+/* Wide screens: no inner horizontal scroll (the page scrolls as before) and
+   table headers stick while scrolling long boards. overflow:clip on the table
+   keeps the rounded corners without creating a scroll container, which would
+   defeat position:sticky. */
+@media (min-width: 901px) {
+  .table-wrap { overflow: visible; }
+  th { position: sticky; top: 0; z-index: 2; box-shadow: 0 1px 0 var(--border); }
+}
+/* Small screens: each board scrolls horizontally in place instead of
+   stretching the page. */
+@media (max-width: 900px) {
+  body { padding: 1rem 0.75rem 2rem; }
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
