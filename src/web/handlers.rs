@@ -31,6 +31,7 @@ pub async fn health(State(state): State<AppState>) -> impl IntoResponse {
         "status": feed["status"],
         "feed": feed,
         "service": "tokenstats",
+        "version": env!("CARGO_PKG_VERSION"),
         "quotes": quotes.len(),
         "nodes": state.store.node_count(),
         "btc_usd": state.store.btc_usd(),
@@ -3032,6 +3033,17 @@ mod tests {
         assert_eq!(csv_cell("a,b"), "\"a,b\"");
         assert_eq!(csv_cell("say \"hi\""), "\"say \"\"hi\"\"\"");
         assert_eq!(csv_cell(""), "");
+    }
+
+    #[tokio::test]
+    async fn health_carries_the_crate_version() {
+        let resp = health(State(state())).await.into_response();
+        let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(json["service"], "tokenstats");
     }
 
     #[tokio::test]

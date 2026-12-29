@@ -125,7 +125,7 @@ Every response carries `X-Content-Type-Options: nosniff` and a `Content-Security
 
 ### Feed health
 
-`/health` and `/api/summary` include `status` (`ok` · `degraded` · `down` · `starting` · `offline`) and a `feed` object: `reasons`, `stale_quotes`, `last_cycle` (nodes ok/failed, delisted, expired, elapsed), per-source `endpoints`/`healthy`/`failing`/`dormant`/`failure_classes`/`models`/`last_success_at`/`last_error` (Routstr also `skipped`), `last_cycle.nodes_dormant` (not due this cycle), and Nostr `discovery.lag_secs`. Many dead Routstr nodes alone does not degrade the feed; zero healthy nodes does. The dashboard shows a feed strip under the header (see [Feed strip and quality signals](#feed-strip-and-quality-signals)).
+`/health` and `/api/summary` include `status` (`ok` · `degraded` · `down` · `starting` · `offline`) and a `feed` object (`/health` also carries `version`, the running release — feature-detect API capabilities against it): `reasons`, `stale_quotes`, `last_cycle` (nodes ok/failed, delisted, expired, elapsed), per-source `endpoints`/`healthy`/`failing`/`dormant`/`failure_classes`/`models`/`last_success_at`/`last_error` (Routstr also `skipped`), `last_cycle.nodes_dormant` (not due this cycle), and Nostr `discovery.lag_secs`. Many dead Routstr nodes alone does not degrade the feed; zero healthy nodes does. The dashboard shows a feed strip under the header (see [Feed strip and quality signals](#feed-strip-and-quality-signals)).
 
 ### Ephemeral / CI smoke
 
