@@ -320,9 +320,13 @@ docker compose up -d --build
 
 ## Good next features (if asked)
 
+- Soft refresh for the dashboard (fetch + swap rows instead of the 15s meta-reload; no flash, scroll preserved) — the main Tier 3 UI item
+- Per-IP rate limiting (tower_governor vs proxy-level `limit_req`; trusting `X-Forwarded-For` behind Caddy needs its own review)
+- Quote-key collision: two nodes publishing the same `d` tag flap over one quote key — folding the endpoint into the Routstr key needs a price-history migration decision
+- `--tor-proxy socks5h://…` (reqwest `socks` feature) to actually poll announced `.onion` nodes instead of skipping them
 - True inference latency / TTFT (needs paid completions; out of scope under "observe, don't pay")
 - Signed oracle publish of Best Now
-- Stale TTL for nodes (quotes expire via `--quote-ttl-secs`)
+- `chrono` → `jiff` migration (the last cargo-audit warning)
 
 ## Docs to keep in sync
 
