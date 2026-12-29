@@ -98,8 +98,19 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           sha_tag="sha-${GITHUB_SHA::7}"
-          for tag in latest "$sha_tag"; do
-            docker tag tokenstats:ci "$IMAGE:$tag"
-            docker push "$IMAGE:$tag"
+          docker tag tokenstats:ci "$IMAGE:latest"
+          docker tag tokenstats:ci "$IMAGE:$sha_tag"
+          # GHCR intermittently rejects the manifest with "unknown blob"
+          # right after the layers upload; retrying the push succeeds.
+          for attempt in 1 2 3; do
+            if docker push "$IMAGE:latest" && docker push "$IMAGE:$sha_tag"; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then
+              echo "push failed after 3 attempts" >&2
+              exit 1
+            fi
+            echo "push failed (attempt $attempt); retrying in 20s" >&2
+            sleep 20
           done
           echo "Published $IMAGE:latest and $IMAGE:$sha_tag" >> "$GITHUB_STEP_SUMMARY"
