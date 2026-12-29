@@ -1037,9 +1037,11 @@ pub async fn dashboard(
         .map(|r| format!("BTC ${r:.0}"))
         .unwrap_or_else(|| "BTC —".into());
 
+    // Time only; callers add their own label ("data …" in the header,
+    // "last data …" in the footer) so neither doubles the word.
     let last_label = match last_data {
-        Some(t) => format!("data {}", t.format("%H:%M:%S UTC")),
-        None => "data —".into(),
+        Some(t) => t.format("%H:%M:%S UTC").to_string(),
+        None => "—".into(),
     };
     let page_label = format!("page {}", page_generated.format("%H:%M:%S UTC"));
     let feed = feed_status(&state, &all);
@@ -1118,7 +1120,7 @@ pub async fn dashboard(
     <h1><a href="/" title="Board — clears all filters"><span>token</span>stats</a></h1>
     <span class="badge">LIVE</span>
     <span class="meta">{quotes} quotes · {nodes} nodes · {btc}{filter_note}</span>
-    <span class="meta" title="Freshest quote observation vs page render">{last_label} · {page_label}</span>
+    <span class="meta" title="Freshest quote observation vs page render">data {last_label} · {page_label}</span>
     {nav}
   </header>
   {feed_strip}
