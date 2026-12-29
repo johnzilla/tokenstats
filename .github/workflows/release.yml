@@ -1,0 +1,73 @@
+# Version releases. Cut an SSH-signed tag `vX.Y.Z` from a green main commit and
+# this builds, smoke-tests and publishes the image as the immutable :vX.Y.Z
+# tag, then opens a GitHub Release with auto-generated notes (every merged PR
+# since the previous tag).
+#
+# :latest stays tied to main (rolling); version tags never move, so rollback is
+# `TOKENSTATS_TAG=v0.2.0` in .env (docs/DEPLOY.md §6). Tests already ran on the
+# tagged commit via CI; this job only builds, smokes and publishes.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/tokenstats
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      # v7 (actions/checkout)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # v4 (docker/setup-buildx-action)
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      # v7 (docker/build-push-action)
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        with:
+          context: .
+          push: false
+          load: true
+          tags: tokenstats:release
+          labels: org.opencontainers.image.version=${{ github.ref_name }}
+          cache-from: type=gha,scope=docker
+          cache-to: type=gha,mode=max,scope=docker
+      - name: Smoke test the image
+        run: |
+          docker run -d --name ts -p 127.0.0.1:8080:8080 tokenstats:release serve --no-nostr --no-poll --no-oracle --no-persist
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/health && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8080/health | grep -q '"ok":true'
+          curl -fsSI http://127.0.0.1:8080/ | grep -qi '^content-security-policy:'
+          docker stop ts
+      # v4 (docker/login-action)
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish the version tag
+        run: |
+          docker tag tokenstats:release "$IMAGE:${GITHUB_REF_NAME}"
+          # GHCR intermittently rejects the manifest with "unknown blob"
+          # right after the layers upload; retrying the push succeeds.
+          for attempt in 1 2 3; do
+            if docker push "$IMAGE:${GITHUB_REF_NAME}"; then
+              break
+            fi
+            if [ "$attempt" = 3 ]; then
+              echo "push failed after 3 attempts" >&2
+              exit 1
+            fi
+            echo "push failed (attempt $attempt); retrying in 20s" >&2
+            sleep 20
+          done
+          echo "Published $IMAGE:${GITHUB_REF_NAME}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag

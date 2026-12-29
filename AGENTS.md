@@ -82,7 +82,7 @@ Centralized in `src/config.rs`. Prefer adding new knobs there (CLI + `TOKENSTATS
 
 ### Git
 
-- Commits pushed to GitHub must be **SSH-signed** (`commit.gpgsign=true`, `gpg.format=ssh`).
+- Commits and release tags pushed to GitHub must be **SSH-signed** (`commit.gpgsign=true`, `gpg.format=ssh`); releases are `vX.Y.Z` tags → the `release` workflow publishes the `:vX.Y.Z` image + GitHub Release notes.
 
 ## Integration API: `GET /api/quotes`
 
